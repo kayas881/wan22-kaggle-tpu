@@ -22,7 +22,9 @@ with torch.no_grad():
         video, z = torch.rand(1, 3, 9, h, w) * 2 - 1, torch.randn(1, 16, 3, h // 8, w // 8)
         out |= {f"{name}_video": video, f"{name}_z": z, f"{name}_encoded": vae.encode(video).latent_dist.mode(), f"{name}_decoded": vae.decode(z).sample}
     x, text = torch.randn(1, 36, 3, 16, 24), torch.randn(1, 512, 32)
-    out |= {"x": x, "text": text, "velocity": high(hidden_states=x, timestep=torch.tensor([937]), encoder_hidden_states=text, return_dict=False)[0]}
+    long_x = torch.randn(1, 36, 5, 28, 48, generator=torch.Generator().manual_seed(2))
+    out |= {"x": x, "long_x": long_x, "text": text}
+    out |= {f"{name}_velocity": high(hidden_states=out[name], timestep=torch.tensor([937]), encoder_hidden_states=text, return_dict=False)[0] for name in ("x", "long_x")}
 
 # The whole image-to-video pipeline: both experts, 4 plain Euler steps (first-order UniPC with no corrector).
 scheduler = json.loads((TINY / "scheduler/scheduler_config.json").read_text()) | {"solver_order": 1, "disable_corrector": list(range(50))}

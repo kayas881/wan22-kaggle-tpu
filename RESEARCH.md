@@ -123,6 +123,7 @@ There was no TPU to test on, so the checks came at it from three sides.
 | VAE with that and float32 weights, as in the notebook | 0.0002% / 0.0002% |
 | Start picture encoded in slices, against MaxDiffusion's own way | 0 |
 | One pass of the 14B models' code in bf16 | 0.5% |
+| The same, with self-attention in the kernel made for TPUs | 0.5% |
 | Four steps of MaxDiffusion's default sampler, against plain Euler | 4.2% |
 | Four steps of the notebook's sampler, against plain Euler | 0.00001% |
 | Whole pipeline in float32: plain / with guidance / with a LoRA | 0.00002% / 0.00006% / 0.00002% |
@@ -135,11 +136,13 @@ Random weights exaggerate the first row. On the real weights the encoder as ship
 
 **The notebook itself:** [`verify/run_notebook.py`](verify/run_notebook.py) runs every cell from top to bottom, with the tiny model and simulated chips. It really installs MaxDiffusion, renders four chained shots and joins them, then tries portrait video, an end picture, carrying on from a finished video, a size that has to be refused, and switching to 40 steps.
 
+**A mistake these checks missed at first.** The first version of the notebook installed libtpu 0.0.42.1, which can't read the attention kernel that JAX 0.11.1 builds. On a real TPU it would have stopped at the first denoising step. The memory test didn't notice, because without a TPU MaxDiffusion swaps that kernel for a stand-in. Now the notebook installs the matching 0.0.46.3, the memory test compiles the real kernel, and the renderer tries the kernel before the big download. If your copy prints `libtpu 0.0.42.1` after installing, open the notebook again from the badge.
+
 ## What hasn't been tested
 
 - **Anything on a real TPU:** speed, picture quality, and whether Kaggle's machine has the RAM and disk space the notebook expects. The set-up itself has a precedent: [kaggle-tpu-lab](https://github.com/Kitkitkittt/kaggle-tpu-lab) runs a language model with 55 GB of weights on the same free TPU, installed the same way.
 - **The real weights.** The download and the file names were checked against the model pages, but the files were never loaded.
-- **The TPU's own attention code.** It was compiled for the chips but never executed, because simulated chips fall back to ordinary attention.
+- **The TPU's own attention kernel, on a TPU.** It was compiled for the chips, and its results are right when JAX carries it out step by step on a CPU. The renderer also tries it on random numbers when it starts, and stops if the answer is wrong.
 - **Long chains.** The notebook corrects colour drift. Faces and details may still change over many shots.
 - **Sizes and lengths beyond Wan's own.** The model [is made for 480p and 720p](https://github.com/Wan-Video/Wan2.2) and shots of 5 seconds. 1080p and 10-second takes fit in memory but go beyond that.
 

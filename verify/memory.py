@@ -53,6 +53,7 @@ def compile_case(part, width, height, frames, mode, attention):
     pyconfig.initialize([None, str(Path(maxdiffusion.__file__).parent / "configs" / config_file), "run_name=x", "output_dir=/tmp/x", f"attention={attention}",
                          "skip_jax_distributed_system=True", "per_device_batch_size=0.125", "ici_context_parallelism=8", "enable_ml_diagnostics=False"])
     cfg = pyconfig.config
+    jax.default_backend = lambda: "tpu"  # MaxDiffusion asks this. On "cpu" it would swap the TPU's attention kernel for a stand-in
     chips = np.array(topologies.get_topology_desc("v5e:2x4", "tpu", chips_per_host_bounds=(2, 4, 1), num_slices=1).devices)
     mesh, rules = Mesh(chips.reshape(1, 1, 8, 1), tuple(cfg.mesh_axes)), cfg.logical_axis_rules
     inputs = 0

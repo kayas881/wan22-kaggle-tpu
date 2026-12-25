@@ -61,7 +61,7 @@ git clone https://github.com/AI-Hypercomputer/maxdiffusion && git -C maxdiffusio
 uv venv --python 3.12 --seed && source .venv/bin/activate
 grep -vE '^(--extra-index-url|nvidia-cuda|tensorflow-datasets|pylint|pyink|ruff)' maxdiffusion/dependencies/requirements/generated_requirements/requirements.txt > req.txt
 uv pip install --resolution=lowest -r req.txt
-uv pip install huggingface-hub==0.36.2 transformers==4.57.6 diffusers==0.39.0 nbclient ipykernel
+uv pip install jax==0.11.1 libtpu==0.0.46.3 huggingface-hub==0.36.2 transformers==4.57.6 diffusers==0.39.0 nbclient ipykernel
 export PYTHONPATH=$PWD/maxdiffusion/src
 
 python verify/tiny_model.py && python verify/pytorch_reference.py

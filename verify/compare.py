@@ -14,7 +14,7 @@ from PIL import Image
 
 from maxdiffusion import pyconfig
 from maxdiffusion.loaders.wan_lora_nnx_loader import Wan2_2NNXLoraLoader
-from maxdiffusion.models import lora_nnx
+from maxdiffusion.models import attention_flax, lora_nnx
 from maxdiffusion.models.wan.autoencoder_kl_wan import AutoencoderKLWanCache
 from maxdiffusion.pipelines.wan import wan_pipeline
 from maxdiffusion.pipelines.wan.wan_pipeline_i2v_2p2 import WanPipelineI2V_2_2 as Pipe
@@ -66,12 +66,23 @@ before = np.asarray(stock(picture, 9, jnp.float32, picture[:, :, ::-1])[0])
 stock_conditioning(pipe)
 report("picture conditioning in slices, against MaxDiffusion's own", encode=error(pipe.prepare_latents_i2v_base(picture, 9, jnp.float32, picture[:, :, ::-1])[0], before))
 
-# 3. One pass of the 14B model's code
-graph, state, rest = nnx.split(pipe.high_noise_transformer, nnx.Param, ...)
-with pipe.mesh, partitioning.axis_rules(pipe.config.logical_axis_rules):
-    velocity = wan_pipeline.transformer_forward_pass(graph, state, rest, jnp.array(ref["x"], jnp.bfloat16), jnp.array([937]), jnp.array(ref["text"], jnp.bfloat16),
-                                                     do_classifier_free_guidance=False, guidance_scale=1.0)
-report("transformer, bf16 against float32", output=error(velocity.astype(jnp.float32), ref["velocity"]))
+# 3. One pass of the 14B model's code. On a TPU its self-attention runs in a special kernel, which JAX can also carry out on a CPU, slowly
+def one_pass(name):
+    graph, state, rest = nnx.split(pipe.high_noise_transformer, nnx.Param, ...)
+    with pipe.mesh, partitioning.axis_rules(pipe.config.logical_axis_rules):
+        velocity = wan_pipeline.transformer_forward_pass(graph, state, rest, jnp.array(ref[name], jnp.bfloat16), jnp.array([937]), jnp.array(ref["text"], jnp.bfloat16),
+                                                         do_classifier_free_guidance=False, guidance_scale=1.0)
+    return error(velocity.astype(jnp.float32), ref[f"{name}_velocity"])
+
+
+kernels, used = attention_flax.splash_attention_kernel, []
+make_kernel = kernels.make_splash_mha
+kernels.make_splash_mha = lambda *a, **k: used.append("kernel") or make_kernel(*a, **k)
+report("transformer, bf16 against float32", output=one_pass("x"))
+assert not used  # MaxDiffusion leaves the kernel out for videos under 4096 tokens, and all of the tiny model's are
+pipe.high_noise_transformer.blocks.attn1.attention_op.flash_min_seq_length = 0
+report("  the same, with the TPU's attention kernel", output=one_pass("long_x"))
+assert used
 
 # 4. The sampler at 4 steps, against the rule the speed LoRA uses: x + (next_sigma - sigma) * velocity
 def sample(**options):

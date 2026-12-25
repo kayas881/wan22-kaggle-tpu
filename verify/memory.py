@@ -19,7 +19,8 @@ from common import REPO, renderer_source, simulate_chips
 RESULTS = REPO / "results/memory.jsonl"
 CHIP = 15.75  # GiB a v5e chip leaves for programs and data
 VIDEOS = [("512p, 5 s", 896, 512, 81, "plain"), ("720p, 5 s", 1280, 720, 81, "plain"), ("720p, 5 s, 40 guided steps", 1280, 720, 81, "guided"),
-          ("720p, 10 s in one take", 1280, 720, 161, "plain"), ("1080p, 5 s", 1920, 1088, 81, "plain"), ("1080p, 5 s, 40 guided steps", 1920, 1088, 81, "guided")]
+          ("720p, 10 s in one take", 1280, 720, 161, "plain"), ("1080p, 5 s", 1920, 1088, 81, "plain"), ("1080p, 5 s, 40 guided steps", 1920, 1088, 81, "guided"),
+          ("512p portrait, 5 s", 512, 896, 81, "plain"), ("720p portrait, 5 s", 720, 1280, 81, "plain"), ("1080p portrait, 5 s", 1088, 1920, 81, "plain")]
 CASES = [("denoise", w, h, f, g, "ulysses") for _, w, h, f, g in VIDEOS]
 CASES += [("denoise", 1280, 720, 81, "plain", "flash"), ("denoise", 1280, 720, 81, "guided", "flash"), ("denoise", 1920, 1088, 81, "plain", "flash")]
 CASES += [("ltx2.3", 1280, 704, 481, "plain", "ulysses"), ("ltx2.3", 1920, 1088, 241, "plain", "ulysses")]

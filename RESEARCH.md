@@ -47,6 +47,9 @@ About 8.5 GiB are left for the work itself. Each figure below adds up what is lo
 | 720p, 10 s in one take | 12.0 | 9.9 | 12.0 | **12.0** | yes |
 | 1080p, 5 s | 12.9 | 13.3 | 11.5 | **13.3** | yes |
 | 1080p, 5 s, 40 guided steps | 17.1 | 13.3 | 11.5 | **17.1** | no |
+| 512p portrait, 5 s | 8.8 | 9.1 | 9.6 | **9.6** | yes |
+| 720p portrait, 5 s | 9.9 | 10.7 | 11.8 | **11.8** | yes |
+| 1080p portrait, 5 s | 12.7 | 13.0 | 11.6 | **13.0** | yes |
 
 The numbers come from compiling the real, full-size programs with Google's TPU compiler for a 2x4 v5e slice and reading its memory report ([`verify/memory.py`](verify/memory.py), raw figures in [`results/memory.jsonl`](results/memory.jsonl)). They are not from a run on Kaggle.
 

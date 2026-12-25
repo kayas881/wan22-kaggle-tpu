@@ -17,3 +17,12 @@
 {"part": "encode", "width": 896, "height": 512, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.05, "working": 1.02, "output": 0.0, "code": 0.17}
 {"part": "denoise", "width": 896, "height": 512, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 3.39, "inputs": 0.03, "working": 1.1, "output": 0.01, "code": 0.02}
 {"part": "decode", "width": 896, "height": 512, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.0, "working": 1.41, "output": 0.1, "code": 0.22}
+{"part": "encode", "width": 720, "height": 1280, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.1, "working": 2.88, "output": 0.0, "code": 0.18}
+{"part": "decode", "width": 720, "height": 1280, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.01, "working": 3.84, "output": 0.21, "code": 0.27}
+{"part": "denoise", "width": 720, "height": 1280, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 3.39, "inputs": 0.06, "working": 2.15, "output": 0.01, "code": 0.04}
+{"part": "encode", "width": 1088, "height": 1920, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.24, "working": 5.04, "output": 0.01, "code": 0.21}
+{"part": "decode", "width": 1088, "height": 1920, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.02, "working": 6.76, "output": 0.47, "code": 0.29}
+{"part": "encode", "width": 512, "height": 896, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.05, "working": 1.35, "output": 0.0, "code": 0.18}
+{"part": "decode", "width": 512, "height": 896, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 0.46, "inputs": 0.0, "working": 1.79, "output": 0.1, "code": 0.26}
+{"part": "denoise", "width": 512, "height": 896, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 3.39, "inputs": 0.03, "working": 1.11, "output": 0.01, "code": 0.02}
+{"part": "denoise", "width": 1088, "height": 1920, "frames": 81, "mode": "plain", "attention": "ulysses", "weights": 3.39, "inputs": 0.13, "working": 4.8, "output": 0.02, "code": 0.02}

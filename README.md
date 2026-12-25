@@ -1,11 +1,11 @@
 # Wan 2.2 on Kaggle's free TPU
 
-[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/kayas881/wan22-kaggle-tpu/blob/main/wan22-tpu-video.ipynb)
+[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/kayas881/wan22-kaggle-tpu/blob/main/wan22-tpu-video.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kayas881/wan22-kaggle-tpu/blob/main/wan22-colab-one-chip.ipynb)
 
-A notebook that turns one picture and a list of shots into a video, using both of Wan 2.2's 14B image-to-video models in full bf16 precision. The models are split across the eight chips of the TPU v5e-8 that Kaggle offers for free. Each shot is 5 seconds long and starts from the last frame of the one before, so the list of shots sets the length. Sizes go up to 1080p.
+A notebook that turns one picture and a list of shots into a video, using both of Wan 2.2's 14B image-to-video models in full bf16 precision. The models are split across the eight chips of the TPU v5e-8 that Kaggle offers for free. Each shot is 5 seconds long and starts from the last frame of the one before, so the list of shots sets the length. Sizes go up to 1080p. A [second notebook](#on-colab-with-one-chip) does the same at up to 720p on the single chip that Colab offers.
 
 > [!IMPORTANT]
-> **Not run on a real TPU yet (25 December 2026).** The memory figures come from Google's own TPU compiler, and on eight simulated chips a tiny version of the model gives the same numbers as the original PyTorch code. Speed, picture quality and the 70 GB download on Kaggle still need a real run. If you do one, please [open an issue](https://github.com/kayas881/wan22-kaggle-tpu/issues/new) with what the renderer printed, whether it worked or not.
+> **Neither notebook has run on a real TPU yet (25 December 2026).** The memory figures come from Google's own TPU compiler, and on simulated chips a tiny version of the model gives the same numbers as the original PyTorch code. Speed, picture quality and the large downloads still need a real run. If you do one, please [open an issue](https://github.com/kayas881/wan22-kaggle-tpu/issues/new) with what the renderer printed, whether it worked or not.
 
 ## Make a video
 
@@ -15,7 +15,26 @@ A notebook that turns one picture and a list of shots into a video, using both o
 
 The first run downloads about 70 GB of weights and compiles the models for the chips. After that they stay loaded, and `generate(...)` makes further videos without either step. Kaggle allows [up to 20 TPU hours a week and 9 hours at a time](https://gabrubuilds.com/guides/kaggle-free-tpu/).
 
-## What fits
+## On Colab, with one chip
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kayas881/wan22-kaggle-tpu/blob/main/wan22-colab-one-chip.ipynb)
+
+Kaggle's TPU can have a long queue. Colab's free tier sometimes has a TPU v5e too, but just one chip of it, which is too small for either 14B model. So this notebook keeps their layers in ordinary RAM, in 8-bit form, and sends them through the chip one at a time. It uses [LightX2V's weights](https://huggingface.co/lightx2v/Wan2.2-Distill-Models), which have the 4-step training built in, and a renderer of its own instead of MaxDiffusion.
+
+1. Open it with the badge. Under Runtime > Change runtime type, pick **v5e-1 TPU**.
+2. Edit the first code cell: your picture, and one line of text for every 5 seconds of video.
+3. Run all, and keep the tab open.
+
+| One shot of 5 seconds | Busiest moment on the chip | Rough time |
+|---|---|---|
+| 512p | about 8 of 15.75 GiB | 2 to 4 minutes |
+| 720p | about 11 of 15.75 GiB | 6 to 11 minutes |
+
+The memory comes from compiling every part at full size with Google's TPU compiler. The times are estimates from [published speeds](RESEARCH.md#what-speed-to-expect) of a model the same size. The first run also downloads about 42 GB and compiles for several minutes. With the tiny test model, 99.5% of the values in the finished frames are the same as PyTorch's and none is off by more than one level out of 255.
+
+The rest of this page is about the Kaggle notebook.
+
+## What fits on Kaggle
 
 Each chip has 15.75 GiB to use. This is what the busiest moment needs:
 
@@ -53,6 +72,8 @@ The three with numbers were found and fixed first by [boshjerns](https://github.
 
 ## Run the checks
 
+These cover the Kaggle notebook.
+
 Nothing here needs a TPU. It takes Linux on x86-64, about 8 GB of RAM and 25 GB of disk, and [uv](https://docs.astral.sh/uv/).
 
 ```bash
@@ -77,6 +98,6 @@ python verify/memory.py denoise 1280 720 81 plain ulysses   # memory per chip fo
 - [Wan 2.2](https://github.com/Wan-Video/Wan2.2) by the Wan team at Alibaba: the models.
 - [MaxDiffusion](https://github.com/AI-Hypercomputer/maxdiffusion) by Google: the TPU code this runs on. The notebook adapts parts of it (Apache-2.0).
 - [boshjerns](https://github.com/boshjerns): the LoRA merge fix, adapted from [#513](https://github.com/AI-Hypercomputer/maxdiffusion/pull/513), and measurements on real TPUs.
-- [LightX2V](https://huggingface.co/lightx2v/Wan2.2-Distill-Loras): the 4-step LoRA. [ai-toolkit](https://huggingface.co/ai-toolkit/Wan2.2-I2V-A14B-Diffusers-bf16): the bf16 weights.
+- [LightX2V](https://huggingface.co/lightx2v/Wan2.2-Distill-Loras): the 4-step LoRA, and the 8-bit weights the Colab notebook uses. [ai-toolkit](https://huggingface.co/ai-toolkit/Wan2.2-I2V-A14B-Diffusers-bf16): the bf16 weights.
 
 The research, code and tests were done with Claude. Licensed under [Apache-2.0](LICENSE). The model weights have their own licences.

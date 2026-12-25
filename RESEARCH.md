@@ -25,7 +25,7 @@ MaxDiffusion has these video models:
 
 A long video needs a model that starts from a picture, because each shot carries on from the last frame of the one before. Wan 2.2 I2V-A14B is the newest here that does. It is really two 14B models: one makes the early, noisy steps and the other finishes the picture.
 
-LTX-2.3 would be the next one to try, since it makes longer shots and sound. Its denoiser compiles for this chip layout with plenty of room: 4.4 GiB of weights per chip, plus 2.3 GiB to work on a 20-second 720p shot or 2.8 GiB for 10 seconds of 1080p. Only the denoiser was compiled, though, and MaxDiffusion can't start it from a picture yet. One user reports it [working on four v6e chips but crashing on TPU v7 machines](https://github.com/AI-Hypercomputer/maxdiffusion/issues/423).
+LTX-2.3 would be the next one to try, since it makes longer shots and sound. Its denoiser compiles for this chip layout with plenty of room: 4.4 GiB of weights per chip, plus 2.4 GiB to work on a 20-second 720p shot or 2.8 GiB for 10 seconds of 1080p. That is with the attention tiles MaxDiffusion uses for Wan. Its own setting for LTX-2.3 has larger ones, which overflow a v5e's fast memory. Only the denoiser was compiled, though, and MaxDiffusion can't start it from a picture yet. One user reports it [working on four v6e chips but crashing on TPU v7 machines](https://github.com/AI-Hypercomputer/maxdiffusion/issues/423).
 
 ## Making it fit
 
@@ -41,32 +41,34 @@ About 8.5 GiB are left for the work itself. Each figure below adds up what is lo
 
 | Shot | Denoise | Encode picture | Decode video | Peak | Fits in 15.75 |
 |---|---|---|---|---|---|
-| 512p, 5 s | 8.8 | 8.7 | 9.2 | **9.2** | yes |
-| 720p, 5 s | 10.0 | 9.8 | 11.1 | **11.1** | yes |
-| 720p, 5 s, 40 guided steps | 12.2 | 9.8 | 11.1 | **12.2** | yes |
-| 720p, 10 s in one take | 12.0 | 9.9 | 12.0 | **12.0** | yes |
-| 1080p, 5 s | 12.9 | 13.3 | 11.5 | **13.3** | yes |
-| 1080p, 5 s, 40 guided steps | 17.1 | 13.3 | 11.5 | **17.1** | no |
-| 512p portrait, 5 s | 8.8 | 9.1 | 9.6 | **9.6** | yes |
-| 720p portrait, 5 s | 9.9 | 10.7 | 11.8 | **11.8** | yes |
-| 1080p portrait, 5 s | 12.7 | 13.0 | 11.6 | **13.0** | yes |
+| 512p, 5 s | 8.8 | 9.5 | 10.6 | **10.6** | yes |
+| 720p, 5 s | 9.9 | 12.1 | 14.5 | **14.5** | yes |
+| 720p, 5 s, 40 guided steps | 12.2 | 12.1 | 14.4 | **14.4** | yes |
+| 720p, 10 s in one take | 12.0 | 5.6 | 7.4 | **12.0** | yes |
+| 1080p, 5 s | 12.9 | 10.9 | 9.2 | **12.9** | yes |
+| 1080p, 5 s, 40 guided steps | 17.1 | 10.9 | 9.2 | **17.1** | no |
+| 512p portrait, 5 s | 8.9 | 9.8 | 11.0 | **11.0** | yes |
+| 720p portrait, 5 s | 10.0 | 12.2 | 14.1 | **14.1** | yes |
+| 1080p portrait, 5 s | 12.7 | 9.6 | 8.4 | **12.7** | yes |
 
 The numbers come from compiling the real, full-size programs with Google's TPU compiler for a 2x4 v5e slice and reading its memory report ([`verify/memory.py`](verify/memory.py), raw figures in [`results/memory.jsonl`](results/memory.jsonl)). They are not from a run on Kaggle.
 
-Three changes give 1080p some room. Without any one of them it would come within 1 GiB of the limit, which is too close for comfort, since memory also gets fragmented:
+720p is closest to the limit, while it decodes. If a chip runs out of memory there after all, the renderer tries again with both 14B models moved to ordinary RAM.
 
-1. **Ulysses attention instead of the default, "flash".** Both split the video across the chips, but Ulysses needs less room to work in. With flash, 1080p would take 15.6 GiB.
+Three changes make 1080p possible:
+
+1. **Ulysses attention instead of the default, "flash".** Both split the video across the chips, but Ulysses needs less room to work in. With flash, denoising at 1080p would take 18.1 GiB, more than there is.
 
    | Denoising 5 seconds of video, working memory per chip | Flash | Ulysses |
    |---|---|---|
-   | 720p, 4 steps | 3.24 GiB | 2.19 GiB |
-   | 720p, 40 steps with guidance | 8.62 GiB | 4.41 GiB |
-   | 1080p, 4 steps | 7.71 GiB | 5.03 GiB |
+   | 720p, 4 steps | 4.26 GiB | 2.12 GiB |
+   | 720p, 40 steps with guidance | 9.49 GiB | 4.42 GiB |
+   | 1080p, 4 steps | 10.2 GiB | 5.04 GiB |
 
-2. **The start picture is encoded in slices.** MaxDiffusion builds a whole video of the picture followed by 80 blank frames on every chip, which is about 2 GiB each at 1080p and would bring that step to 15.2 GiB. The notebook builds it in ordinary RAM and gives each chip its own eighth. The result is identical.
-3. **One model steps aside.** Decoding 1080p next to both models would take 14.9 GiB. The low-noise model is idle at that moment, so its weights wait in ordinary RAM and come back afterwards.
+2. **The start picture is encoded in slices.** MaxDiffusion builds a whole video of the picture followed by 80 blank frames on every chip, which is about 2 GiB each at 1080p. The notebook builds it in ordinary RAM and gives each chip its own eighth. The result is identical.
+3. **The 14B models step aside.** At 1080p, encoding next to both of them would take 17.7 GiB and decoding 16.0. They are idle at those moments, so their weights wait in ordinary RAM and come back afterwards. The renderer does the same for 10-second takes at 720p.
 
-Wan's own 40 steps with guidance don't fit at 1080p. Guidance runs every step twice, with and without your text, and that needs 9.25 GiB of working memory where 8.5 are free.
+Wan's own 40 steps with guidance don't fit at 1080p. Guidance runs every step twice, with and without your text, and that needs 9.16 GiB of working memory where 8.5 are free.
 
 ## Four things that cost quality
 
@@ -97,9 +99,13 @@ The VAE's encoder and decoder each have an attention layer that lets every part 
 
 The notebook's version works through the picture one line at a time, which keeps it small at 1080p.
 
-### 4. The VAE's weights are rounded
+### 4. The VAE is rounded
 
-The settings ask for a float32 VAE, but the loading code [rounds it to the 14B models' bf16](https://github.com/AI-Hypercomputer/maxdiffusion/blob/be8f92e9757fc6b084801bf32dedd594ed884abb/src/maxdiffusion/pipelines/wan/wan_pipeline.py#L648). [Pull request #517](https://github.com/AI-Hypercomputer/maxdiffusion/pull/517) measured the effect: once the attention layer is right, this accounts for the remaining 0.4% in the encoder. Keeping float32 costs 0.2 GiB per chip.
+The settings ask for a float32 VAE, but the loading code [rounds its weights to the 14B models' bf16](https://github.com/AI-Hypercomputer/maxdiffusion/blob/be8f92e9757fc6b084801bf32dedd594ed884abb/src/maxdiffusion/pipelines/wan/wan_pipeline.py#L648). [Pull request #517](https://github.com/AI-Hypercomputer/maxdiffusion/pull/517) leaves them in float32, which costs 0.2 GiB per chip.
+
+On a TPU that alone changes nothing, because [a TPU rounds float32 numbers to bf16 before it multiplies them](https://docs.pytorch.org/xla/master/tutorials/precision_tutorial.html), unless a program asks for more. With that rounding imitated on a CPU, the tiny model's VAE was 1.1% off when encoding and 1.5% when decoding, with either kind of weights. In JAX's "high" precision, which multiplies in three passes, it was 0.002% and 0.003% off. The notebook asks for that around the VAE. It roughly doubles the VAE's working memory, so decoding 1080p, which has no room for it, stays at the default.
+
+High precision can't simply be switched on everywhere: the TPU's attention kernel doesn't compile with it.
 
 ## Long videos
 
@@ -120,7 +126,9 @@ There was no TPU to test on, so the checks came at it from three sides.
 |---|---|
 | VAE as MaxDiffusion ships it, encoding / decoding | 51% / 81% |
 | VAE with the attention layer corrected | 0.8% / 1.2% |
-| VAE with that and float32 weights, as in the notebook | 0.0002% / 0.0002% |
+| VAE with that and float32 weights | 0.0002% / 0.0002% |
+| The same, multiplied the way a TPU does by default | 1.1% / 1.5% |
+| The same, in high precision, as in the notebook | 0.002% / 0.003% |
 | Start picture encoded in slices, against MaxDiffusion's own way | 0 |
 | One pass of the 14B models' code in bf16 | 0.5% |
 | The same, with self-attention in the kernel made for TPUs | 0.5% |
@@ -128,7 +136,7 @@ There was no TPU to test on, so the checks came at it from three sides.
 | Four steps of the notebook's sampler, against plain Euler | 0.00001% |
 | Whole pipeline in float32: plain / with guidance / with a LoRA | 0.00002% / 0.00006% / 0.00002% |
 | Whole pipeline in bf16, as it runs on the TPU | 0.4% / 0.6% / 0.4% |
-| Decoding with one model moved out of the way, against leaving it there | 0 |
+| Decoding with both models moved out of the way, against leaving them there | 0 |
 
 In float32 the finished frames are the same as PyTorch's, apart from a few values that differ by one level out of 255. In bf16, 88% of the values are the same and none is off by more than two levels.
 
@@ -159,13 +167,13 @@ The closest published figures are for Wan 2.1 14B, which has the same size and s
 
 If Wan 2.2 behaves the same, four steps at 720p take a bit over a minute per shot. Reading the text, encoding and decoding come on top. The paper doesn't say whether its steps include guidance. If they do, a step without it takes about half as long.
 
-The first shot at each size also has to be compiled for the chips. On the two CPU cores used for these checks that took about 10 minutes, for 720p and for 1080p alike. Later shots at the same size skip it.
+The first shot at each size also has to be compiled for the chips. On the two CPU cores used for these checks that took about 12 minutes for 720p. Later shots at the same size skip it.
 
 One size behaves differently. For 832x480, Wan's usual 480p, the compiler worked on the picture encoder alone for 14 minutes and then ran out of the 8 GB of RAM it had. The reason isn't clear. 896x512 takes the normal time, so the notebook offers that as its small size.
 
 ## Sources
 
-- Hardware: [TPU v5e](https://docs.cloud.google.com/tpu/docs/v5e) (Google), [T4 datasheet](https://nvidia.com/content/dam/en-zz/Solutions/Data-Center/tesla-t4/t4-tensor-core-datasheet.pdf) (NVIDIA), [Kaggle's free TPU](https://gabrubuilds.com/guides/kaggle-free-tpu/) (limits and usable memory, checked by its author on 28 November 2026), [Kaggle's identity check](https://www.kaggle.com/discussions/product-announcements/670573)
+- Hardware: [TPU v5e](https://docs.cloud.google.com/tpu/docs/v5e) (Google), [T4 datasheet](https://nvidia.com/content/dam/en-zz/Solutions/Data-Center/tesla-t4/t4-tensor-core-datasheet.pdf) (NVIDIA), [Kaggle's free TPU](https://gabrubuilds.com/guides/kaggle-free-tpu/) (limits and usable memory, checked by its author on 28 November 2026), [Kaggle's identity check](https://www.kaggle.com/discussions/product-announcements/670573), [how a TPU multiplies](https://docs.pytorch.org/xla/master/tutorials/precision_tutorial.html) (PyTorch/XLA)
 - Model: [Wan 2.2](https://github.com/Wan-Video/Wan2.2), with its default settings from [`wan_i2v_A14B.py`](https://github.com/Wan-Video/Wan2.2/blob/1ea34ff48f87168174e12956e200b1d908b1c5ff/wan/configs/wan_i2v_A14B.py), [the 4-step LoRA](https://huggingface.co/lightx2v/Wan2.2-Distill-Loras) and [its settings](https://github.com/ModelTC/LightX2V/blob/964dc121b53072e801bcfeaa6a99576184ee271e/configs/distill/wan22/wan_moe_i2v_distill_with_lora.json)
 - TPU code: [MaxDiffusion at `be8f92e`](https://github.com/AI-Hypercomputer/maxdiffusion/tree/be8f92e9757fc6b084801bf32dedd594ed884abb), pull requests [#513](https://github.com/AI-Hypercomputer/maxdiffusion/pull/513), [#514](https://github.com/AI-Hypercomputer/maxdiffusion/pull/514) and [#517](https://github.com/AI-Hypercomputer/maxdiffusion/pull/517), issue [#423](https://github.com/AI-Hypercomputer/maxdiffusion/issues/423). Issue [#429](https://github.com/AI-Hypercomputer/maxdiffusion/issues/429) shows Wan 2.2 running at 1920x1088 on 16 v6e chips, and warns of a compiler setting that corrupts the output. The notebook doesn't use that setting.
 - Speed: [AoiZora](https://arxiv.org/abs/2606.17566), Wang et al., 2026

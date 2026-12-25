@@ -49,6 +49,21 @@ def stock_vae(pipe, weights_dtype):
     return Pipe.load_vae(devices_array=pipe.devices_array, mesh=pipe.vae_mesh, rngs=nnx.Rngs(0), config=Config(), vae_logical_axis_rules=pipe.vae_logical_axis_rules)[0]
 
 
+def multiply_as_a_tpu(vae, passes):
+    """A TPU multiplies in bf16, float32 numbers too: in one pass, which rounds them, or in three passes that keep the remainders ("high" precision)."""
+    conv, coarse = jax.lax.conv_general_dilated, lambda x: x.astype(jnp.bfloat16).astype(jnp.float32)
+
+    def convolve(x, w, *a, **k):
+        x1, w1 = coarse(x), coarse(w)
+        y = conv(x1, w1, *a, **k)
+        return y if passes == 1 else y + conv(x1, coarse(w - w1), *a, **k) + conv(coarse(x - x1), w1, *a, **k)
+
+    for _, layer in nnx.iter_graph(vae):
+        if isinstance(layer, nnx.Conv):
+            layer.conv_general_dilated = convolve
+    return vae
+
+
 # 1. The VAE, as MaxDiffusion ships it and as the notebook runs it
 r = renderer()
 fix_attention, r.fix_vae_attention = r.fix_vae_attention, lambda: None
@@ -59,6 +74,8 @@ fix_attention()
 report("VAE, attention axes corrected", **vae_errors(pipe, stock_vae(pipe, "bfloat16")))
 report("VAE, corrected and weights kept in float32", **vae_errors(pipe, pipe.vae))
 report("  the same, portrait", **vae_errors(pipe, pipe.vae, "tall"))
+report("  the same, multiplied as a TPU does by default", **vae_errors(pipe, multiply_as_a_tpu(stock_vae(pipe, "float32"), 1)))
+report("  the same, in high precision as the notebook asks for", **vae_errors(pipe, multiply_as_a_tpu(stock_vae(pipe, "float32"), 3)))
 
 # 2. The conditioning video, built by MaxDiffusion on every chip and by the notebook in eight slices
 stock, picture = pipe.prepare_latents_i2v_base, jnp.array(np.random.default_rng(0).uniform(-1, 1, (1, 3, 128, 192)), jnp.float32)
@@ -147,12 +164,12 @@ def whole(precision):
            with_LoRA=error(run(load(precision, ("high", "low"))[1], 1.0)[1], ref["latents_lora"]))
     theirs = np.floor(ref["frames"][0] * 255)  # MaxDiffusion rounds down to whole colour levels
     print(f"RESULT   finished frames: {np.mean(frames == theirs):.1%} of values identical, largest difference {np.abs(frames - theirs).max():.0f} of 255", flush=True)
-    copy = lambda: [np.asarray(x.astype(jnp.float32)) for x in jax.tree.leaves(nnx.state(pipe.low_noise_transformer, nnx.Param))]
+    copy = lambda: [np.asarray(x.astype(jnp.float32)) for m in (pipe.high_noise_transformer, pipe.low_noise_transformer) for x in jax.tree.leaves(nnx.state(m, nnx.Param))]
     before = copy()
     with pipe.parking:
         parked = r.as_frames(pipe._decode_latents_to_video(z))
     same = np.array_equal(parked, frames) and all(map(np.array_equal, before, copy()))
-    print(f"RESULT   decoding with the idle model parked in ordinary RAM: {'identical, and its weights come back unchanged' if same else 'DIFFERENT'}", flush=True)
+    print(f"RESULT   decoding with both models parked in ordinary RAM: {'identical, and their weights come back unchanged' if same else 'DIFFERENT'}", flush=True)
 
 
 whole("float32")

@@ -21,14 +21,14 @@ Each chip has 15.75 GiB to use. This is what the busiest moment needs:
 
 | One shot | Memory per chip | Fits |
 |---|---|---|
-| 512p, 5 seconds | 9.2 GiB | yes |
-| 720p, 5 seconds | 11.1 GiB | yes |
-| 720p, 5 seconds, with Wan's own 40 steps and guidance | 12.2 GiB | yes |
+| 512p, 5 seconds | 10.6 GiB | yes |
+| 720p, 5 seconds | 14.5 GiB | yes |
+| 720p, 5 seconds, with Wan's own 40 steps and guidance | 14.4 GiB | yes |
 | 720p, 10 seconds in one take | 12.0 GiB | yes |
-| 1080p, 5 seconds | 13.3 GiB | yes |
+| 1080p, 5 seconds | 12.9 GiB | yes |
 | 1080p, 5 seconds, with 40 steps and guidance | 17.1 GiB | no |
 
-Where it doesn't say otherwise, a shot takes 4 steps with a speed LoRA. Portrait video needs about the same: 9.6 GiB at 512p, 11.8 at 720p and 13.0 at 1080p. More shots don't need more memory, only more time. Google's TPU compiler reports these figures without needing a TPU, and [RESEARCH.md](RESEARCH.md#making-it-fit) shows how they come about.
+Where it doesn't say otherwise, a shot takes 4 steps with a speed LoRA. Portrait video needs about the same: 11.0 GiB at 512p, 14.1 at 720p and 12.7 at 1080p. More shots don't need more memory, only more time. Google's TPU compiler reports these figures without needing a TPU, and [RESEARCH.md](RESEARCH.md#making-it-fit) shows how they come about.
 
 ## Why the TPU instead of the two T4s
 
@@ -47,7 +47,7 @@ The details, sources and test results are in **[RESEARCH.md](RESEARCH.md)**. In 
 - **Part of the speed LoRA goes missing.** Merging it into bf16 weights rounds small changes away. On Wan 2.2's smaller 5B model about half was lost ([#513](https://github.com/AI-Hypercomputer/maxdiffusion/pull/513)).
 - **The default sampler doesn't match the 4-step LoRA**, which was made for plain Euler steps.
 - **The VAE's attention layers do nothing**, because two of their axes are swapped ([#514](https://github.com/AI-Hypercomputer/maxdiffusion/pull/514)). The VAE is the part that turns pictures into the model's own format and back.
-- **The VAE's weights are rounded to bf16**, although the settings ask for float32 ([#517](https://github.com/AI-Hypercomputer/maxdiffusion/pull/517)).
+- **The VAE is rounded to bf16**, although the settings ask for float32: its weights when they are loaded ([#517](https://github.com/AI-Hypercomputer/maxdiffusion/pull/517)), and every number a TPU multiplies.
 
 The three with numbers were found and fixed first by [boshjerns](https://github.com/boshjerns), whose pull requests are still open. Three more changes give 1080p enough room.
 
@@ -70,7 +70,7 @@ python verify/run_notebook.py                               # the notebook from 
 python verify/memory.py denoise 1280 720 81 plain ulysses   # memory per chip for one case, 2 minutes
 ```
 
-`rm results/memory.jsonl && python verify/memory.py` measures every case again, which takes about an hour and a quarter on two CPU cores.
+`rm results/memory.jsonl && python verify/memory.py` measures every case again, which takes about an hour and a half on two CPU cores.
 
 ## Credits
 

@@ -21,6 +21,9 @@ CHIP = 15.75  # GiB a v5e chip leaves for programs and data
 VIDEOS = [("512p, 5 s", 896, 512, 81, "plain"), ("720p, 5 s", 1280, 720, 81, "plain"), ("720p, 5 s, 40 guided steps", 1280, 720, 81, "guided"),
           ("720p, 10 s in one take", 1280, 720, 161, "plain"), ("1080p, 5 s", 1920, 1088, 81, "plain"), ("1080p, 5 s, 40 guided steps", 1920, 1088, 81, "guided"),
           ("512p portrait, 5 s", 512, 896, 81, "plain"), ("720p portrait, 5 s", 720, 1280, 81, "plain"), ("1080p portrait, 5 s", 1088, 1920, 81, "plain")]
+# Attention works in tiles. MaxDiffusion's settings for LTX-2.3 have large ones, made for newer TPUs, which overflow a v5e's fast memory. These are its tiles for Wan.
+SMALL_TILES = {"block_q": 1024, "block_kv": 1024, "block_kv_compute": 256, "block_q_dkv": 1024, "block_kv_dkv": 1024, "block_kv_dkv_compute": 256,
+               "block_q_dq": 1024, "block_kv_dq": 1024, "use_fused_bwd_kernel": False}
 CASES = [("denoise", w, h, f, g, "ulysses") for _, w, h, f, g in VIDEOS]
 CASES += [("denoise", 1280, 720, 81, "plain", "flash"), ("denoise", 1280, 720, 81, "guided", "flash"), ("denoise", 1920, 1088, 81, "plain", "flash")]
 CASES += [("ltx2.3", 1280, 704, 481, "plain", "ulysses"), ("ltx2.3", 1920, 1088, 241, "plain", "ulysses")]
@@ -51,7 +54,8 @@ def compile_case(part, width, height, frames, mode, attention):
     batch, gib = (2 if mode == "guided" else 1), 2**30
     config_file = "ltx2_3_video.yml" if part == "ltx2.3" else "base_wan_i2v_27b.yml"
     pyconfig.initialize([None, str(Path(maxdiffusion.__file__).parent / "configs" / config_file), "run_name=x", "output_dir=/tmp/x", f"attention={attention}",
-                         "skip_jax_distributed_system=True", "per_device_batch_size=0.125", "ici_context_parallelism=8", "enable_ml_diagnostics=False"])
+                         "skip_jax_distributed_system=True", "per_device_batch_size=0.125", "ici_context_parallelism=8", "enable_ml_diagnostics=False"]
+                        + ["flash_block_sizes=" + json.dumps(SMALL_TILES)] * (part == "ltx2.3"))
     cfg = pyconfig.config
     jax.default_backend = lambda: "tpu"  # MaxDiffusion asks this. On "cpu" it would swap the TPU's attention kernel for a stand-in
     chips = np.array(topologies.get_topology_desc("v5e:2x4", "tpu", chips_per_host_bounds=(2, 4, 1), num_slices=1).devices)
@@ -100,9 +104,9 @@ def compile_case(part, width, height, frames, mode, attention):
         from maxdiffusion.models.wan.autoencoder_kl_wan import AutoencoderKLWan
         from maxdiffusion.pipelines.wan import wan_pipeline
 
-        fix = next(n for n in ast.parse(renderer_source()).body if isinstance(n, ast.FunctionDef) and n.name == "fix_vae_attention")
+        ours = [n for n in ast.parse(renderer_source()).body if isinstance(n, ast.FunctionDef) and n.name in ("fix_vae_attention", "vae_precision")]
         scope = {"jax": jax}
-        exec(compile(ast.Module([fix], []), "renderer", "exec"), scope)
+        exec(compile(ast.Module(ours, []), "renderer", "exec"), scope)
         scope["fix_vae_attention"]()  # the attention layer as the notebook runs it
         mesh, rules = Mesh(chips.reshape(1, 8), ("redundant", "vae_spatial")), cfg.vae_logical_axis_rules
         graph, state, rest, weights = on_chips(nnx.eval_shape(lambda: AutoencoderKLWan(
@@ -113,7 +117,7 @@ def compile_case(part, width, height, frames, mode, attention):
             step, x = wan_pipeline.vae_encode_pass.fn, array((1, 3, frames, height, width), jnp.float32, along)
         else:
             step, x = wan_pipeline.vae_decode_pass.fn, array((1, 16, (frames - 1) // 4 + 1, height // 8, width // 8))
-        with mesh, partitioning.axis_rules(rules):
+        with mesh, partitioning.axis_rules(rules), scope["vae_precision"](part == "decode", width, height):
             program = jax.jit(step).lower(graph, state, rest, x)
     else:  # LTX-2.3, denoiser only
         from maxdiffusion.models.ltx2.logical_sharding_ltx2 import get_sharding_specs
@@ -151,9 +155,9 @@ def table():
         if not (d and e and c):
             continue  # not measured yet
         experts, vae, code = 2 * d["weights"], e["weights"], d["code"] + e["code"] + c["code"]
-        parked = d["weights"] if w * h > 1_500_000 else 0  # the renderer moves one expert to host RAM while decoding full HD
         need = [experts + vae + code + r["inputs"] + r["working"] + r["output"] for r in (d, e, c)]
-        need[2] -= parked
+        if w * h * f > 100_000_000:  # the renderer moves both experts to ordinary RAM while the VAE works on these
+            need[1:] = [n - experts for n in need[1:]]
         print(f"| {name} | " + " | ".join(f"{n:.1f}" for n in need) + f" | **{max(need):.1f} GiB** | {'yes' if max(need) < CHIP else 'no'} |")
 
 

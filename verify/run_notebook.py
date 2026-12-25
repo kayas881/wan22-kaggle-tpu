@@ -28,6 +28,7 @@ SWAPS = {
     'TOKENIZERS_PARALLELISM="false")': 'TOKENIZERS_PARALLELISM="false", JAX_PLATFORMS="cpu", XLA_FLAGS="--xla_force_host_platform_device_count=8")',
     '"512p": (896, 512), "720p": (1280, 720), "1080p": (1920, 1088)': '"512p": (192, 192), "720p": (192, 128), "1080p": (320, 192)',
     "frames=81, seed=7": "frames=9, seed=7",
+    "w * h * n > 100_000_000": "w * h * n > 500_000",  # so that the stand-in for 1080p sends the models to ordinary RAM too
 }
 MORE = """
 import imageio.v2 as iio, numpy as np
